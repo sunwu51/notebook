@@ -6,6 +6,10 @@
 
 [sourcegraph](https://sourcegraph.com/search?q=repo:%5Egithub%5C.com/sunwu51/notebook%24+&patternType=literal)
 
+## 文章里的 Linux Playground
+
+用 `<LinuxPlayground>` 在正文和在线预览中嵌入 Linux 终端。MDX 示例、高度参数和 HTTP / WebSocket 端口映射步骤见 [Linux Playground 使用说明](docs/linux-playground.md)。
+
 
 ## 在线写文章（可选功能）
 

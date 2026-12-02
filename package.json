@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/prepare-playground.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/prepare-playground.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint"
@@ -51,7 +53,8 @@
     "remark-reading-time": "^2.0.1",
     "reveal.js": "^5.0.5",
     "tailwind-merge": "^2.3.0",
-    "unist-util-visit": "^5.0.0"
+    "unist-util-visit": "^5.0.0",
+    "unkernel-linux-react": "0.1.0"
   },
   "devDependencies": {
     "eslint": "^8",

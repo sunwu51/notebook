@@ -7,10 +7,11 @@ import AsciinemaPlayer from '@/app/components/AsciinemaPlayer';
 import Slider from '@/app/components/Slider';
 import Reveal from '@/app/components/Reveal';
 import WrapperComponent from '@/app/components/WrapperComponent';
+import LinuxPlayground from '@/app/components/LinuxPlayground';
 
 const components = {
   Button, Card, Tooltip, DirectoryTree, Tabs, Item,
-  AsciinemaPlayer, Slider, Reveal, WrapperComponent,
+  AsciinemaPlayer, Slider, Reveal, WrapperComponent, LinuxPlayground,
 };
 
 export default function PostView({ code, frontmatter = {}, readingTimeText, tags = [], fallbackTitle = '' }) {

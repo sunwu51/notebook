@@ -230,6 +230,21 @@ echo '{"a":1,"b":2}' | jq '(.a + .b)'
 # 3
 ```
 
+### 3.10 在线练习
+
+点击终端右上角的 **Start**，会安装 `jq` 并打印 `Tom`。随后可以把 `.name` 改成 `.age`，或试试本节的其他过滤器。
+
+<LinuxPlayground
+  title="在线试用 jq"
+  instanceId="alpine-demo"
+  persist
+  wisp="wss://wisp.mercurywork.shop/"
+  initCommands={[
+    'command -v jq >/dev/null || sudo apk add --no-cache jq',
+    `echo '{"name":"Tom","age":20}' | jq -r '.name'`,
+  ]}
+/>
+
 ---
 
 ## 4. 常用内建函数

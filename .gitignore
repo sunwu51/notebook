@@ -4,6 +4,8 @@
 **/期货/*
 **/.next
 /public/imgur/**
+/public/distros/
+/public/playground/vm-sw.js
 **/*.class
 **/*.jar
 **/*.so
