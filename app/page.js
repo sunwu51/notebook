@@ -1,43 +1,25 @@
 import {YearsTabs, Item} from './components/YearsTabs'
 import Details from "./components/Details";
-import fs from "fs";
+import { globSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
 import matter from 'gray-matter'
 import Link from "next/link";
-const path = require('path');
-const POSTS_PATH = process.cwd();
-var filenames = fs.readdirSync(POSTS_PATH);
 
-const monthes = filenames.filter(item => item.match(/\d\d\.\d\d?/));
+// Limit file tracing to article sources instead of scanning the repository root.
+const articleFiles = globSync([
+  '[0-9][0-9].[0-9]/*.{md,mdx}',
+  '[0-9][0-9].[0-9][0-9]/*.{md,mdx}',
+]);
 
-const posts = monthes.flatMap((month) => {
-  // const filenames = sortFilesByCreationTime(path.join(POSTS_PATH, month));
-  const filenames = fs.readdirSync(path.join(POSTS_PATH, month));
-  const _posts = filenames.filter(item => item.match(/\.mdx?$/))
-    .map(item => {
-      // 
-      const {data: frontmatter} = matter(fs.readFileSync(path.join(POSTS_PATH, month, item), 'utf8'));
-      let tags = [];
-      if (frontmatter.tags) {
-        if (typeof(frontmatter.tags) === 'string') {
-          tags = frontmatter.tags.split(',').map(it=>it.trim()).filter(it=>it.length)
-        }
-        if (Array.isArray(frontmatter.tags)) {
-          tags = frontmatter.tags
-        }
-      }
-      let createTime = fs.statSync(path.join(POSTS_PATH, month, item)).birthtimeMs;
-      if (frontmatter.date) {
-        createTime = frontmatter.date.getTime();
-      }
-      return {item, tags, createTime};
-    })
-    .sort((a,b)=> a.createTime - b.createTime)
-    .map(({item, tags}) => {
-      const slug = item.replace(/\.mdx?$/, '');
-      return { slug, month, tags };
-    });
-  return _posts;
-})
+const posts = articleFiles.map((file) => {
+  const [month, filename] = file.split(path.sep);
+  const { data: frontmatter } = matter(readFileSync(file, 'utf8'));
+  const tags = typeof frontmatter.tags === 'string'
+    ? frontmatter.tags.split(',').map(tag => tag.trim()).filter(Boolean)
+    : Array.isArray(frontmatter.tags) ? frontmatter.tags : [];
+  const createTime = frontmatter.date ? frontmatter.date.getTime() : statSync(file).birthtimeMs;
+  return { slug: filename.replace(/\.mdx?$/, ''), month, tags, createTime };
+}).sort((a, b) => a.createTime - b.createTime);
 var year2Month = {}, month2Posts = {};
 posts.forEach(({ slug, month, tags }) => {
   const year = '20' + month.substring(0, 2);
@@ -47,7 +29,7 @@ posts.forEach(({ slug, month, tags }) => {
 });
 var years = Object.keys(year2Month).sort((a, b) => b - a)
 // 最近的一年，月份反排序
-year2Month[years[0]] = year2Month[years[0]].sort((a, b) => (b.split('.')[1] - a.split('.')[1]))
+if (years.length) year2Month[years[0]].sort((a, b) => (b.split('.')[1] - a.split('.')[1]));
 
 export default function Home() {
   return (
