@@ -13,7 +13,7 @@
     "vite": "^2.9.8",
     "webpack": "^5.72.0",
     "webpack-cli": "^4.9.2",
-    "webpack-dev-server": "^4.9.0"
+    "webpack-dev-server": "^6.1.0"
   },
   "dependencies": {
     "@vaadin/app-layout": "^23.0.7",
