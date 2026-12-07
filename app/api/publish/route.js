@@ -1,39 +1,25 @@
 import { getSession, sameOrigin, json } from '@/lib/session';
 import { compilePost } from '@/lib/compile-post.mjs';
+import { BRANCH, REPO, GitHubError, gh, getTreeEntries, getBranchHead, isArticleFilename, isEditableArticle, MONTH_DIR } from '@/lib/notebook-github';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
-
-const REPO = process.env.GH_REPO || 'sunwu51/notebook';
-const BRANCH = process.env.GH_BRANCH || 'master';
-
-async function gh(token, path, init = {}) {
-  const res = await fetch(`https://api.github.com/repos/${REPO}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-    },
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`GitHub ${res.status}: ${data.message || 'error'}`);
-  return data;
-}
 
 export async function POST(request) {
   if (!sameOrigin(request)) return json({ error: 'forbidden' }, 403);
   const session = await getSession();
   if (!session) return json({ error: 'unauthorized' }, 401);
 
-  const { month, filename, content, message } = await request.json();
-  if (!/^\d\d\.\d\d?$/.test(month || '')) return json({ error: '月份目录格式不对，应为 26.11' }, 400);
-  // 文件名：不允许路径分隔符，必须 .md/.mdx 结尾
-  if (typeof filename !== 'string' || !/^[^/\\]+\.mdx?$/.test(filename) || filename.startsWith('.')) {
+  const { month: requestedMonth, filename, content, message, originalSha = null } = await request.json();
+  const month = String(requestedMonth ?? '');
+  if (!MONTH_DIR.test(month)) return json({ error: '月份目录格式不对，应为 YY.MM' }, 400);
+  if (!isArticleFilename(filename)) {
     return json({ error: '文件名不合法' }, 400);
   }
   if (typeof content !== 'string' || !content.trim()) return json({ error: '内容为空' }, 400);
+  if (originalSha !== null && (typeof originalSha !== 'string' || !/^[a-f0-9]{40}$/.test(originalSha))) {
+    return json({ error: '原始文件版本无效，请重新打开文章' }, 400);
+  }
 
   // 发布前先编译一遍，语法错误就拦住，避免把 Vercel 构建搞挂
   try {
@@ -45,9 +31,20 @@ export async function POST(request) {
   const path = `${month}/${filename}`;
   try {
     const t = session.token;
-    const ref = await gh(t, `/git/ref/heads/${BRANCH}`);
-    const headSha = ref.object.sha;
-    const headCommit = await gh(t, `/git/commits/${headSha}`);
+    const { headSha, baseTreeSha } = await getBranchHead(t);
+    const root = await getTreeEntries(t, baseTreeSha);
+    const monthEntry = root.find((entry) => entry.path === month);
+    if (monthEntry && monthEntry.type !== 'tree') {
+      return json({ error: `${month} 已存在且不是目录` }, 409);
+    }
+    const entries = monthEntry ? await getTreeEntries(t, monthEntry.sha) : [];
+    const existing = entries.find((entry) => entry.path === filename);
+    if (originalSha === null && existing) {
+      return json({ error: `${path} 已存在，请更改文件名或通过编辑入口更新` }, 409);
+    }
+    if (originalSha !== null && (!existing || !isEditableArticle(existing) || existing.sha !== originalSha)) {
+      return json({ error: `${path} 已在 GitHub 上改动或删除。请复制保留当前改动，再重新打开文章核对` }, 409);
+    }
     const blob = await gh(t, '/git/blobs', {
       method: 'POST',
       body: JSON.stringify({ content, encoding: 'utf-8' }),
@@ -55,14 +52,14 @@ export async function POST(request) {
     const tree = await gh(t, '/git/trees', {
       method: 'POST',
       body: JSON.stringify({
-        base_tree: headCommit.tree.sha,
-        tree: [{ path, mode: '100644', type: 'blob', sha: blob.sha }],
+        base_tree: baseTreeSha,
+        tree: [{ path, mode: existing?.mode ?? '100644', type: 'blob', sha: blob.sha }],
       }),
     });
     const commit = await gh(t, '/git/commits', {
       method: 'POST',
       body: JSON.stringify({
-        message: message || `✍️ ${path}`,
+        message: message || `✍️ ${originalSha === null ? path : `更新 ${path}`}`,
         tree: tree.sha,
         parents: [headSha],
       }),
@@ -72,8 +69,14 @@ export async function POST(request) {
       method: 'PATCH',
       body: JSON.stringify({ sha: commit.sha, force: false }),
     });
-    return json({ ok: true, path, commitUrl: `https://github.com/${REPO}/commit/${commit.sha}` });
+    return json({ ok: true, path, sha: blob.sha, commitUrl: `https://github.com/${REPO}/commit/${commit.sha}` });
   } catch (e) {
-    return json({ error: String(e.message || e) }, 502);
+    const ray = request.headers.get('cf-ray');
+    if (e instanceof GitHubError) {
+      console.error('Publish GitHub request failed', { ray, operation: e.operation, githubStatus: e.upstreamStatus });
+      return json({ error: e.message }, e.status);
+    }
+    console.error('Publish failed', { ray, error: e });
+    return json({ error: '发布服务发生内部错误' }, 500);
   }
 }
